@@ -1,28 +1,9 @@
 #!/usr/bin/env python3
 """
-sensor.py (v3)
+sensor.py (v4 - com suporte a QoS via argumento)
 
-Novidade em relação à v2:
-  - Cada perfil publicador (evento, jitter) agora loga TODA mensagem que
-    ENVIA em seu próprio CSV (envios_evento.csv / envios_jitter.csv),
-    com topico, seq e timestamp de envio. Antes, só o assinante (perfil
-    sub) logava o que RECEBIA, e o PDR era estimado assumindo que a maior
-    seq recebida == total enviado - uma aproximação que fica otimista se
-    exatamente a ÚLTIMA mensagem enviada for a perdida.
-  - Com o log de envios, o cálculo de PDR em gerar_relatorio.py passa a
-    ser exato: PDR = mensagens únicas recebidas / mensagens únicas
-    enviadas, sem precisar estimar nada a partir da maior seq observada.
-  - Cada perfil grava em seu PRÓPRIO arquivo (nunca um arquivo
-    compartilhado entre processos/containers diferentes), evitando
-    qualquer risco de escrita concorrente corromper o CSV.
-
-Herdado da v2:
-  - Payload com seq=<N>;ts=<epoch>;data=<conteúdo original>.
-  - Perfil "sub" loga latência por mensagem recebida em
-    latencia_mensagens.csv (timestamp_recebimento, topico, seq, ts_envio,
-    latencia_ms).
-  - CSVs sempre truncados no início da execução (nunca acumulam dados de
-    uma execução anterior).
+- Adicionado suporte ao argumento --qos (0 ou 1) na linha de comando.
+- O QoS configurado é aplicado em todas as chamadas de publicações MQTT.
 """
 import time
 import random
@@ -46,9 +27,6 @@ def montar_payload(seq, conteudo):
 
 
 def parsear_payload(payload_str):
-    """Extrai seq (int), ts_envio (float) e data (str) de um payload no formato
-    'seq=<N>;ts=<epoch>;data=<conteudo>'. Retorna (None, None, payload_str) se
-    o payload não seguir o formato esperado (ex.: mensagens de outra origem)."""
     try:
         partes = dict(p.split("=", 1) for p in payload_str.split(";", 2) if "=" in p)
         seq = int(partes.get("seq")) if "seq" in partes else None
@@ -60,9 +38,6 @@ def parsear_payload(payload_str):
 
 
 def init_csv_com_header(caminho, header):
-    """Sempre trunca e recria o CSV no início da execução (mesmo padrão em
-    todos os CSVs deste pipeline: s_check.py, sensor.py, slowtt_attack.py).
-    Cada execução reflete só o ensaio atual, nunca dados acumulados."""
     os.makedirs(os.path.dirname(caminho), exist_ok=True)
     with open(caminho, mode="w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
@@ -101,7 +76,6 @@ def on_message(client, userdata, msg):
 
     seq, ts_envio, _dado = parsear_payload(payload_str)
     if seq is None or ts_envio is None:
-        # Mensagem sem o formato seq/ts (ex.: tráfego de outra origem) - não entra na métrica
         return
 
     ts_recebimento = time.time()
@@ -109,7 +83,7 @@ def on_message(client, userdata, msg):
     log_latencia(msg.topic, seq, ts_envio, latencia_ms)
 
 
-def executar_sensor_evento(client):
+def executar_sensor_evento(client, qos):
     topic = "iot/sensores/evento"
     perfil = "evento"
 
@@ -118,9 +92,9 @@ def executar_sensor_evento(client):
 
     seq += 1
     ts = time.time()
-    client.publish(topic, montar_payload(seq, "STATUS: OK (Inicializado)"))
+    client.publish(topic, montar_payload(seq, "STATUS: OK (Inicializado)"), qos=qos)
     log_envio(perfil, topic, seq, ts)
-    print(f"[sensor_evento] Mensagem inicial enviada [seq={seq}]. Entrando em modo standby...")
+    print(f"[sensor_evento] Mensagem inicial enviada [seq={seq}, qos={qos}]. Entrando em modo standby...")
 
     ciclos = 0
     try:
@@ -134,10 +108,10 @@ def executar_sensor_evento(client):
                     conteudo = f"ALERTA_EMERGENCIA_INCENDIO_#{i}"
                     ts = time.time()
                     payload = montar_payload(seq, conteudo)
-                    client.publish(topic, payload)
+                    client.publish(topic, payload, qos=qos)
                     log_envio(perfil, topic, seq, ts)
                     total_enviadas += 1
-                    print(f"  -> Publicado [seq={seq}, Total Enviadas: {total_enviadas}]: {conteudo}")
+                    print(f"  -> Publicado [seq={seq}, Total Enviadas: {total_enviadas}, qos={qos}]: {conteudo}")
                     time.sleep(0.2)
             else:
                 print("[sensor_evento] Mantendo sessão em silêncio (Keep-Alive)...")
@@ -146,7 +120,7 @@ def executar_sensor_evento(client):
         print(f"Total de Mensagens Enviadas: {total_enviadas} (última seq={seq})")
 
 
-def executar_sensor_jitter(client):
+def executar_sensor_jitter(client, qos):
     topic = "iot/sensores/clima"
     perfil = "jitter"
     seq = 0
@@ -161,10 +135,10 @@ def executar_sensor_jitter(client):
             ts = time.time()
             payload = montar_payload(seq, conteudo)
 
-            client.publish(topic, payload)
+            client.publish(topic, payload, qos=qos)
             log_envio(perfil, topic, seq, ts)
             total_enviadas += 1
-            print(f"[sensor_jitter] [seq={seq}] Publicado [Total Enviadas: {total_enviadas}]: {conteudo}")
+            print(f"[sensor_jitter] [seq={seq}] Publicado [Total Enviadas: {total_enviadas}, qos={qos}]: {conteudo}")
 
             atraso = random.randint(3, 18)
             print(f"  -> Jitter de rede: aguardando {atraso}s...")
@@ -175,8 +149,9 @@ def executar_sensor_jitter(client):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Cliente IoT MQTT Unificado com Métricas (v3 - PDR real por envio/recebimento)")
+    parser = argparse.ArgumentParser(description="Cliente IoT MQTT Unificado com Métricas e QoS")
     parser.add_argument("--perfil", choices=["evento", "sub", "jitter"], required=True, help="Perfil de tráfego do sensor")
+    parser.add_argument("--qos", type=int, choices=[0, 1], default=1, help="Nível de QoS MQTT (0 ou 1)")
     args = parser.parse_args()
 
     if args.perfil == "sub":
@@ -196,11 +171,11 @@ def main():
         elif args.perfil == "evento":
             client.connect(BROKER_HOST, BROKER_PORT, keepalive=60)
             client.loop_start()
-            executar_sensor_evento(client)
+            executar_sensor_evento(client, args.qos)
         elif args.perfil == "jitter":
             client.connect(BROKER_HOST, BROKER_PORT, keepalive=30)
             client.loop_start()
-            executar_sensor_jitter(client)
+            executar_sensor_jitter(client, args.qos)
 
     except KeyboardInterrupt:
         print(f"\n[{client_id}] Encerrando conexao...")
@@ -212,3 +187,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
