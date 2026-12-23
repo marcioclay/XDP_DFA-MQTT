@@ -57,7 +57,7 @@ Para garantir **simetria metodológica**, o protótipo compara 4 linhas de defes
 | `iptables` | Netfilter (`SLOWTT_DEFENSE`, cadeia `FORWARD`) | Firewall L3/L4 + `xt_recent` + `connlimit` + inspeção de *string* `\|c0 00\|` | `SLOWTT_BLACKLIST` `900 s`; `> 10` `NEW`/IP em `10 s`; `connlimit > 150`/IP; `hashlimit > 10 PINGREQ/s` |
 | `stateful` | `xdp_stateful.c` (`xdp_stateful.o`) | Filtro heurístico eBPF/XDP baseado apenas em contadores (**cego ao `SUBSCRIBE`**) | Mapas `LRU_HASH` (`16384`/`4096`), tupla `(IP, porta)`, `TTL = 900 s`, `γ = 2`, `8` sessões/IP |
 | `dfa` *(Proposto)* | `xdp_monitor_dfa.c` (`xdp_monitor_dfa.o`) | Arquitetura híbrida eBPF/XDP com DFA formal (**reconhece `SUBSCRIBE`**) | Mesmos mapas `LRU_HASH`, tupla `(IP, porta)`, `TTL = 900 s`, `γ = 2`, `8` sessões ociosas/IP |
-| `stateless` *(auxiliar)* | `xdp_stateless.c` (`xdp_stateless.o`) | Filtro volumétrico simples por taxa de pacotes (não incluído no laço principal do `run_all.sh`) | `> 30 pps` por IP de origem |
+
 
 ---
 
