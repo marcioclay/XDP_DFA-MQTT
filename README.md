@@ -5,7 +5,7 @@
 ![Testbed](https://img.shields.io/badge/Testbed-Containerlab-informational)
 ![Paper](https://img.shields.io/badge/Paper-AINA%202027%20(LNNS)-success)
 
-Repositório oficial do protótipo experimental e dos scripts de avaliação do artigo **"eBPF/XDP-Based Deterministic Finite Automaton for Slow DoS Attack Mitigation on IoT Edge Gateways"** (*Autômato Finito Determinístico Baseado em eBPF/XDP para Mitigação de Ataques Slow DoS em Gateways IoT de Borda*), desenvolvido no **Instituto Federal do Espírito Santo (IFES)** por Márcio Clay Castelo Branco, Maxwell E. Monteiro e Cristina Klippel Dominicini.
+Repositório oficial do protótipo experimental e dos scripts de avaliação do artigo **"eBPF/XDP-Based Deterministic Finite Automaton for Slow DoS Attack Mitigation on IoT Edge Gateways"** (*Autômato Finito Determinístico Baseado em eBPF/XDP para Mitigação de Ataques Slow DoS em Gateways IoT de Borda*), desenvolvido no **Instituto Federal do Espírito Santo (IFES)** por Márcio Clay Castelo Branco(mestrando), Maxwell E. Monteiro(orientador) e Cristina Klippel Dominicini(orientador).
 
 ---
 
